@@ -1,0 +1,103 @@
+{
+  "name": "Ticket operations | Agent lifecycle",
+  "nodes": [
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
+      "name": "Authenticated event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket-ops-agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "6161e42a-1994-462a-846f-86b38962fe02"
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
+      "name": "Apply allowed event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        280,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH input AS (SELECT $1::jsonb AS payload)\nSELECT CASE WHEN payload->>'action' IN ('acknowledge', 'resolve', 'reopen')\n  THEN desk.apply_event(payload)\n  ELSE jsonb_build_object('http', 422, 'error', 'Unsupported action on this endpoint') END AS result FROM input;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.body ?? {})] }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
+      "name": "Return ticket result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result }}",
+        "options": {
+          "responseCode": "={{ $json.result.http }}"
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
+      "name": "Learning notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "Acknowledge a ticket with an owner before resolving it. Reopening a resolved ticket starts a new deadline cycle. Use a separate credential for agent requests.",
+        "width": 600,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Authenticated event": {
+      "main": [
+        [
+          {
+            "node": "Apply allowed event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply allowed event": {
+      "main": [
+        [
+          {
+            "node": "Return ticket result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  }
+}

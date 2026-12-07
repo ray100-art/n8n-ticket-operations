@@ -1,0 +1,156 @@
+{
+  "name": "Ticket operations | Notification delivery",
+  "nodes": [
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
+      "name": "Check every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
+      "name": "Claim up to 20 notices",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::text, lease::text FROM desk.claim_delivery();",
+        "options": {
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
+      "name": "Deliver to team inbox",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        500,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT $1::bigint::text AS id, $2::uuid::text AS lease, desk.deliver_to_inbox($1::bigint, $2::uuid) AS delivery;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.lease] }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000005",
+      "name": "Settle delivery attempt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        760,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT $1::bigint AS id, desk.finish_delivery($1::bigint, $2::uuid, $3::boolean, $4::text) AS settled;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.lease, $json.delivery.accepted, $json.delivery.reason || 'Delivered'] }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "1406cde5-9f0b-4ee6-ae93-000000000006",
+      "name": "Learning notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Reliable delivery\nEach claim leases a notice for five minutes. The team inbox uses the notice ID to suppress repeats if execution stops before settlement. Pausing a queue exercises retry and dead-letter handling.",
+        "width": 600,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Check every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Claim up to 20 notices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Claim up to 20 notices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim up to 20 notices": {
+      "main": [
+        [
+          {
+            "node": "Deliver to team inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deliver to team inbox": {
+      "main": [
+        [
+          {
+            "node": "Settle delivery attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  }
+}
