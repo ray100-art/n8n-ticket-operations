@@ -1,9 +1,9 @@
 {
-  "name": "Ticket operations | Shift report",
+  "name": "Ticket Operations · Shift report",
   "nodes": [
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
-      "name": "Daily at 08 UTC",
+      "id": "b7eccde2-17c6-495d-8ee7-b13c14840418",
+      "name": "Daily at 08:00 UTC",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -23,8 +23,8 @@
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
-      "name": "Run manually",
+      "id": "559473b3-1834-4a62-85b8-6f801861374a",
+      "name": "Run now",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
@@ -34,8 +34,8 @@
       "parameters": {}
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
-      "name": "Read workload and delivery health",
+      "id": "4b8cc414-ae5b-4e18-84a6-5d49e6445691",
+      "name": "Capture shift report",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
@@ -44,45 +44,124 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT now() AS generated_at,\n  COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY queue, priority) FROM desk.queue_report r),'[]'::jsonb) AS queues,\n  (SELECT count(*) FROM desk.outbox WHERE state='dead') AS dead_letters,\n  (SELECT count(*) FROM desk.outbox WHERE state IN ('pending','sending')) AS undelivered,\n  (SELECT count(*) FROM desk.team_inbox) AS delivered;",
+        "query": "SELECT * FROM desk.capture_shift_report();",
         "options": {
           "queryBatching": "independently"
         }
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
-      "name": "Learning notes",
+      "id": "6122cfc2-aa88-44e7-8776-c07f926ee9f2",
+      "name": "Report channel configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        540,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a5d78099-66ba-4888-89e6-312bdfded7e0",
+              "leftValue": "={{ $json.webhook_url ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f7d5e105-191b-4cc1-8cef-2c23b65426ed",
+      "name": "Post report to operations channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhook_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, report: $json.report }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "33040886-1e8b-43e4-87f3-6c551dd1827d",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -260
+        -40,
+        -300
       ],
       "parameters": {
-        "content": "## Shift report\nInspect the output after a delivery drill. A paused queue can have open tickets and undelivered notices at the same time.",
-        "width": 600,
-        "height": 200
+        "content": "## Shift report\nEvery morning: open and overdue tickets by queue and priority, undelivered notices and dead letters.\nEach report is saved in `desk.shift_report`. Add a `'Shift report'` row to `desk.delivery_route` to also post the summary to a channel.",
+        "width": 720,
+        "height": 240
       }
     }
   ],
   "connections": {
-    "Daily at 08 UTC": {
+    "Daily at 08:00 UTC": {
       "main": [
         [
           {
-            "node": "Read workload and delivery health",
+            "node": "Capture shift report",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Run manually": {
+    "Run now": {
       "main": [
         [
           {
-            "node": "Read workload and delivery health",
+            "node": "Capture shift report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture shift report": {
+      "main": [
+        [
+          {
+            "node": "Report channel configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report channel configured?": {
+      "main": [
+        [
+          {
+            "node": "Post report to operations channel",
             "type": "main",
             "index": 0
           }
@@ -94,6 +173,11 @@
   "pinData": {},
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
-  }
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
 }

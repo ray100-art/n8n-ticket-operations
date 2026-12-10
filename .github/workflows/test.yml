@@ -1,23 +1,46 @@
-name: Ticket workflow checks
-on: [push, pull_request]
+name: Checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
 jobs:
-  verify:
+  workflows:
+    name: Workflow structure
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: lab
-          POSTGRES_PASSWORD: local-ci-only
-          POSTGRES_DB: ticket_lab
-        ports: ['5432:5432']
-        options: --health-cmd "pg_isready -U lab -d ticket_lab" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      PGHOST: localhost
-      PGUSER: lab
-      PGDATABASE: ticket_lab
-      PGPASSWORD: local-ci-only
     steps:
       - uses: actions/checkout@v4
-      - run: node tests/workflows.mjs
-      - run: psql -X -v ON_ERROR_STOP=1 -f db/001-schema.sql -f db/002-delivery.sql -f tests/lifecycle.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ticket-operations-bundle
+          path: dist/ticket-operations.json
+
+  database:
+    name: Database (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        postgres: [13, 16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: ticket_ops
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U ci -d ticket_ops" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: ci
+      PGDATABASE: ticket_ops
+      PGPASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations and run test suites
+        run: psql -X -v ON_ERROR_STOP=1 $(for f in db/0*.sql tests/lifecycle.sql tests/notifications.sql tests/app-role.sql; do printf -- '-f %s ' "$f"; done)

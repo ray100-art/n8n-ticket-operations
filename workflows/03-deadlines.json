@@ -1,9 +1,9 @@
 {
-  "name": "Ticket operations | SLA monitor",
+  "name": "Ticket Operations · SLA monitor",
   "nodes": [
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
-      "name": "Check every 5 minutes",
+      "id": "51b5e736-e52a-44b0-86ac-a08b84db3aea",
+      "name": "Every minute",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -15,15 +15,15 @@
           "interval": [
             {
               "field": "minutes",
-              "minutesInterval": 5
+              "minutesInterval": 1
             }
           ]
         }
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
-      "name": "Run manually",
+      "id": "6757f439-4596-48b6-844a-8c524213f616",
+      "name": "Run now",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
@@ -33,13 +33,13 @@
       "parameters": {}
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
-      "name": "Record overdue deadlines",
+      "id": "b1f44970-1159-4dfa-87fc-f674155dd27f",
+      "name": "Record SLA breaches",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
         300,
-        90
+        100
       ],
       "parameters": {
         "operation": "executeQuery",
@@ -50,38 +50,38 @@
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
-      "name": "Learning notes",
+      "id": "d0f0f6b5-52e4-43d4-8b70-c3963519e13b",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -260
+        -40,
+        -300
       ],
       "parameters": {
-        "content": "## Deadline monitor\nA ticket can breach acknowledgement and resolution independently. Run twice. The second scan adds zero breaches unless more deadlines have elapsed.",
-        "width": 600,
-        "height": 200
+        "content": "## SLA monitor\nRecords each missed acknowledgement or resolution deadline once per ticket cycle and queues a breach notice.\nLate transitions are also caught by a database trigger, so a breach is never lost between two scans.\n`new_breaches` is 0 when nothing new is overdue.",
+        "width": 720,
+        "height": 240
       }
     }
   ],
   "connections": {
-    "Run manually": {
+    "Every minute": {
       "main": [
         [
           {
-            "node": "Record overdue deadlines",
+            "node": "Record SLA breaches",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check every 5 minutes": {
+    "Run now": {
       "main": [
         [
           {
-            "node": "Record overdue deadlines",
+            "node": "Record SLA breaches",
             "type": "main",
             "index": 0
           }
@@ -93,6 +93,11 @@
   "pinData": {},
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
-  }
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
 }

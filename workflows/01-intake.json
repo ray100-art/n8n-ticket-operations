@@ -1,9 +1,9 @@
 {
-  "name": "Ticket operations | Customer intake",
+  "name": "Ticket Operations · Customer intake",
   "nodes": [
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
-      "name": "Authenticated event",
+      "id": "326cf963-f609-442c-8a1b-1bceff68035c",
+      "name": "Receive customer event",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
@@ -17,11 +17,11 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "webhookId": "6161e42a-1994-462a-846f-86b38962fe01"
+      "webhookId": "a105adcd-93f8-4d0f-81ef-4db51d95aa58"
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
-      "name": "Apply allowed event",
+      "id": "f430f0ab-e826-404e-8dd6-96f1e0acf912",
+      "name": "Apply ticket event",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
@@ -30,21 +30,22 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH input AS (SELECT $1::jsonb AS payload)\nSELECT CASE WHEN payload->>'action' IN ('create', 'reply')\n  THEN desk.apply_event(payload)\n  ELSE jsonb_build_object('http', 422, 'error', 'Unsupported action on this endpoint') END AS result FROM input;",
+        "query": "WITH input AS (SELECT $1::jsonb AS payload)\nSELECT CASE WHEN jsonb_typeof(payload) = 'object' AND payload->>'action' IN ('create', 'reply')\n  THEN desk.apply_event(payload)\n  ELSE jsonb_build_object('http', 422, 'error', 'Unsupported action on this endpoint') END AS result\nFROM input;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($json.body ?? {})] }}",
           "queryBatching": "independently"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
-      "name": "Return ticket result",
+      "id": "b53cd342-35c2-4e45-83de-e49b04b29cd6",
+      "name": "Respond with result",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
         560,
-        0
+        -80
       ],
       "parameters": {
         "respondWith": "json",
@@ -55,38 +56,62 @@
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
-      "name": "Learning notes",
+      "id": "61d61645-27b8-46d6-8226-14ecf3f1b09d",
+      "name": "Respond service unavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"http\":503,\"error\":\"Ticket service is temporarily unavailable. Retry with the same event_id.\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "c18a7450-d260-467f-8aa5-536ac5d54bff",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -260
+        -40,
+        -300
       ],
       "parameters": {
-        "content": "Submit tickets and append customer replies. Stable event IDs make retries safe. The ticket key links replies to the same case.",
-        "width": 600,
-        "height": 200
+        "content": "## Customer intake\n**POST /webhook/ticket-ops-intake** (header `X-Ticket-Key`)\nAccepts `create` and `reply` events from the support form backend.\n- Outages or 10+ affected users → **Incident response**, urgent (15 min ack / 4 h resolve)\n- Others route by category: Billing, Technical support, Service desk (2 h / 24 h)\n- Retries with the same `event_id` return the stored result; changed data returns 409\n- Database failures return 503 so the sender retries safely",
+        "width": 720,
+        "height": 240
       }
     }
   ],
   "connections": {
-    "Authenticated event": {
+    "Receive customer event": {
       "main": [
         [
           {
-            "node": "Apply allowed event",
+            "node": "Apply ticket event",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Apply allowed event": {
+    "Apply ticket event": {
       "main": [
         [
           {
-            "node": "Return ticket result",
+            "node": "Respond with result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond service unavailable",
             "type": "main",
             "index": 0
           }
@@ -98,6 +123,11 @@
   "pinData": {},
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
-  }
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
 }

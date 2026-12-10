@@ -1,0 +1,15 @@
+{
+  "name": "n8n-ticket-operations",
+  "version": "1.0.0",
+  "description": "Support ticket automation for n8n and PostgreSQL: intake, SLA monitoring, reliable notifications and shift reports.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tests/workflows.mjs",
+    "test:db": "node tools/test-database.mjs",
+    "bundle": "node tools/bundle.mjs dist/ticket-operations.json"
+  }
+}

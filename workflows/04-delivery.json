@@ -1,9 +1,9 @@
 {
-  "name": "Ticket operations | Notification delivery",
+  "name": "Ticket Operations · Notification delivery",
   "nodes": [
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
-      "name": "Check every 5 minutes",
+      "id": "cddcaea4-8447-494a-8d6f-6813217c8690",
+      "name": "Every minute",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -15,15 +15,15 @@
           "interval": [
             {
               "field": "minutes",
-              "minutesInterval": 5
+              "minutesInterval": 1
             }
           ]
         }
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
-      "name": "Run manually",
+      "id": "c96fb73f-5f53-4cf9-80ca-5ad056a8c179",
+      "name": "Run now",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
@@ -33,8 +33,8 @@
       "parameters": {}
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
-      "name": "Claim up to 20 notices",
+      "id": "c1877092-df80-4b66-874a-7380ef0116cf",
+      "name": "Claim due notices",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
@@ -43,24 +43,113 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id::text, lease::text FROM desk.claim_delivery();",
+        "query": "SELECT * FROM desk.claim_notifications();",
         "options": {
           "queryBatching": "independently"
         }
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
-      "name": "Deliver to team inbox",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
+      "id": "5bf86fa3-bbae-419a-83c5-026114ea66c5",
+      "name": "Route by channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
       "position": [
-        500,
+        480,
         100
       ],
       "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d2b80f19-3717-419d-870d-3464c8ab29a9",
+                    "leftValue": "={{ $json.channel ?? \"\" }}",
+                    "rightValue": "inbox",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Team inbox"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6920860e-f331-48f8-8274-bcc13996d917",
+                    "leftValue": "={{ $json.channel ?? \"\" }}",
+                    "rightValue": "webhook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Webhook"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9374ee47-4c12-4d4f-8a46-db063adce10d",
+                    "leftValue": "={{ $json.channel ?? \"\" }}",
+                    "rightValue": "paused",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Paused"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "defbe7f1-8d4a-4abf-8310-d058b9b1946b",
+      "name": "Write to team inbox",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        760,
+        -80
+      ],
+      "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT $1::bigint::text AS id, $2::uuid::text AS lease, desk.deliver_to_inbox($1::bigint, $2::uuid) AS delivery;",
+        "query": "SELECT $1::bigint::text AS id, $2::uuid::text AS lease,\n  (r->>'accepted')::boolean AS ok, coalesce(r->>'reason', 'Delivered to team inbox') AS detail\nFROM desk.deliver_to_inbox($1::bigint, $2::uuid) AS r;",
         "options": {
           "queryReplacement": "={{ [$json.id, $json.lease] }}",
           "queryBatching": "independently"
@@ -68,74 +157,250 @@
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000005",
-      "name": "Settle delivery attempt",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
+      "id": "92b9ff20-6e58-47d5-84bd-8112daa03638",
+      "name": "Post to team webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         760,
         100
       ],
       "parameters": {
-        "operation": "executeQuery",
-        "query": "SELECT $1::bigint AS id, desk.finish_delivery($1::bigint, $2::uuid, $3::boolean, $4::text) AS settled;",
+        "method": "POST",
+        "url": "={{ $json.webhook_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=ticket-ops-notice-{{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.message, notice: $json.notice }) }}",
         "options": {
-          "queryReplacement": "={{ [$json.id, $json.lease, $json.delivery.accepted, $json.delivery.reason || 'Delivered'] }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "962a2cc7-1e18-4cd2-8a0e-a1fa070f30d7",
+      "name": "Read webhook result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1000,
+        100
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f674c5f3-65e3-48d5-8b6e-3991ec3b2ff7",
+              "name": "id",
+              "value": "={{ $('Route by channel').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "31950eb1-64e8-4088-8e49-46a92e912c73",
+              "name": "lease",
+              "value": "={{ $('Route by channel').item.json.lease }}",
+              "type": "string"
+            },
+            {
+              "id": "1df86a26-a613-4e10-8020-cf1178670587",
+              "name": "ok",
+              "value": "={{ $json.statusCode >= 200 && $json.statusCode < 300 }}",
+              "type": "boolean"
+            },
+            {
+              "id": "1d749bcd-0bb1-477d-86e7-087df039f319",
+              "name": "detail",
+              "value": "={{ $json.statusCode ? 'HTTP ' + $json.statusCode : String($json.error?.message ?? $json.error ?? 'Webhook request failed') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d4d57fbf-0be1-40d9-8ef6-94ea02fd8231",
+      "name": "Hold paused queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        280
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "10e1a024-2da8-46ea-8c80-ece89d2340dd",
+              "name": "id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "c2c3f15a-8628-4aeb-8773-7bc17e696b25",
+              "name": "lease",
+              "value": "={{ $json.lease }}",
+              "type": "string"
+            },
+            {
+              "id": "59deb39b-12d7-4dcb-82e9-84ffa9b01648",
+              "name": "ok",
+              "value": "={{ false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "e0a6d462-bdb9-49b7-8a36-347b66f0718a",
+              "name": "detail",
+              "value": "Queue delivery is paused",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "331f8dba-7963-44ee-830a-e48bc6d293ae",
+      "name": "Settle delivery attempt",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1240,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT $1::bigint AS id, $3::boolean AS delivered, $4::text AS detail,\n  desk.finish_delivery($1::bigint, $2::uuid, $3::boolean, $4::text) AS settled;",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.lease, $json.ok, $json.detail] }}",
           "queryBatching": "independently"
         }
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000006",
-      "name": "Learning notes",
+      "id": "ac283d0f-7346-4613-8adb-0de21d591e72",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -260
+        -40,
+        -300
       ],
       "parameters": {
-        "content": "## Reliable delivery\nEach claim leases a notice for five minutes. The team inbox uses the notice ID to suppress repeats if execution stops before settlement. Pausing a queue exercises retry and dead-letter handling.",
-        "width": 600,
-        "height": 200
+        "content": "## Notification delivery (transactional outbox)\nClaims up to 20 due notices with a 5-minute lease, then delivers each one:\n- **Webhook**: queues listed in `desk.delivery_route` (Slack, Teams or any HTTPS endpoint), sent with an `Idempotency-Key` header\n- **Team inbox**: all other queues, written to `desk.team_inbox` (deduplicated by delivery ID)\n- **Paused**: queues paused in `desk.delivery_control` are held and retried\nFailures back off exponentially. The 5th failure moves a notice to dead letters: fix the cause, then `SELECT desk.redrive(id);`",
+        "width": 720,
+        "height": 240
       }
     }
   ],
   "connections": {
-    "Check every 5 minutes": {
+    "Every minute": {
       "main": [
         [
           {
-            "node": "Claim up to 20 notices",
+            "node": "Claim due notices",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Run manually": {
+    "Run now": {
       "main": [
         [
           {
-            "node": "Claim up to 20 notices",
+            "node": "Claim due notices",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Claim up to 20 notices": {
+    "Claim due notices": {
       "main": [
         [
           {
-            "node": "Deliver to team inbox",
+            "node": "Route by channel",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deliver to team inbox": {
+    "Route by channel": {
+      "main": [
+        [
+          {
+            "node": "Write to team inbox",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post to team webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold paused queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to team webhook": {
+      "main": [
+        [
+          {
+            "node": "Read webhook result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write to team inbox": {
+      "main": [
+        [
+          {
+            "node": "Settle delivery attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read webhook result": {
+      "main": [
+        [
+          {
+            "node": "Settle delivery attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hold paused queue": {
       "main": [
         [
           {
@@ -151,6 +416,11 @@
   "pinData": {},
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
-  }
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
 }

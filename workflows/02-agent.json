@@ -1,9 +1,9 @@
 {
-  "name": "Ticket operations | Agent lifecycle",
+  "name": "Ticket Operations · Agent lifecycle",
   "nodes": [
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000001",
-      "name": "Authenticated event",
+      "id": "7d4538b1-276a-4448-8c11-1492356fac90",
+      "name": "Receive agent event",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
@@ -17,11 +17,11 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "webhookId": "6161e42a-1994-462a-846f-86b38962fe02"
+      "webhookId": "5dd3d0de-d9e9-4c46-8a64-a75a73c6b6e5"
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000002",
-      "name": "Apply allowed event",
+      "id": "5bfb7174-48e4-4c55-80f4-f7151eb19deb",
+      "name": "Apply ticket event",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
@@ -30,21 +30,22 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH input AS (SELECT $1::jsonb AS payload)\nSELECT CASE WHEN payload->>'action' IN ('acknowledge', 'resolve', 'reopen')\n  THEN desk.apply_event(payload)\n  ELSE jsonb_build_object('http', 422, 'error', 'Unsupported action on this endpoint') END AS result FROM input;",
+        "query": "WITH input AS (SELECT $1::jsonb AS payload)\nSELECT CASE WHEN jsonb_typeof(payload) = 'object' AND payload->>'action' IN ('acknowledge', 'resolve', 'reopen')\n  THEN desk.apply_event(payload)\n  ELSE jsonb_build_object('http', 422, 'error', 'Unsupported action on this endpoint') END AS result\nFROM input;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($json.body ?? {})] }}",
           "queryBatching": "independently"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000003",
-      "name": "Return ticket result",
+      "id": "a20e1458-576b-45a6-8bed-3dab70464e5c",
+      "name": "Respond with result",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.4,
       "position": [
         560,
-        0
+        -80
       ],
       "parameters": {
         "respondWith": "json",
@@ -55,38 +56,62 @@
       }
     },
     {
-      "id": "1406cde5-9f0b-4ee6-ae93-000000000004",
-      "name": "Learning notes",
+      "id": "2ad0d383-aaae-4997-8d23-f0c6631a55b4",
+      "name": "Respond service unavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"http\":503,\"error\":\"Ticket service is temporarily unavailable. Retry with the same event_id.\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "e92c0c1a-b16f-4547-895e-3b304eaeca43",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -260
+        -40,
+        -300
       ],
       "parameters": {
-        "content": "Acknowledge a ticket with an owner before resolving it. Reopening a resolved ticket starts a new deadline cycle. Use a separate credential for agent requests.",
-        "width": 600,
-        "height": 200
+        "content": "## Agent lifecycle\n**POST /webhook/ticket-ops-agent** (separate `X-Ticket-Key` credential)\nState machine: **open → acknowledged → resolved → (reopen) open**\n- `acknowledge` requires an `owner`\n- `reopen` starts a new cycle with fresh SLA deadlines\n- Invalid transitions return 409 with the current state",
+        "width": 720,
+        "height": 240
       }
     }
   ],
   "connections": {
-    "Authenticated event": {
+    "Receive agent event": {
       "main": [
         [
           {
-            "node": "Apply allowed event",
+            "node": "Apply ticket event",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Apply allowed event": {
+    "Apply ticket event": {
       "main": [
         [
           {
-            "node": "Return ticket result",
+            "node": "Respond with result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond service unavailable",
             "type": "main",
             "index": 0
           }
@@ -98,6 +123,11 @@
   "pinData": {},
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
-  }
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": []
 }
