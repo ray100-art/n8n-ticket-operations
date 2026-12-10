@@ -20,8 +20,8 @@ flowchart LR
   form[Support form backend] -- POST create / reply --> intake[Customer intake]
   agents[Agent tools] -- POST acknowledge / resolve / reopen --> agent[Agent lifecycle]
   intake & agent -- desk.apply_event --> db[(PostgreSQL<br/>tickets · event ledger · outbox)]
-  sla[SLA monitor<br/>every minute] -- desk.scan_deadlines --> db
-  db -- desk.claim_notifications --> delivery[Notification delivery<br/>every minute]
+  sla[SLA monitor<br/>every 15 minutes] -- desk.scan_deadlines --> db
+  db -- desk.claim_notifications --> delivery[Notification delivery<br/>every 15 minutes]
   delivery --> slack[Slack / Teams / webhook]
   delivery --> inbox[(Team inbox)]
   report[Shift report<br/>08:00 UTC] -- desk.capture_shift_report --> db
@@ -40,8 +40,8 @@ The rules live in the database as transactional functions, and n8n handles trigg
 | --- | --- | --- |
 | `workflows/01-intake.json` | `POST /webhook/ticket-ops-intake` | Create tickets and append customer replies |
 | `workflows/02-agent.json` | `POST /webhook/ticket-ops-agent` | Acknowledge, resolve and reopen |
-| `workflows/03-deadlines.json` | Every minute | Record SLA breaches |
-| `workflows/04-delivery.json` | Every minute | Deliver notices to webhooks or the team inbox |
+| `workflows/03-deadlines.json` | Every 15 minutes | Record SLA breaches |
+| `workflows/04-delivery.json` | Every 15 minutes | Deliver notices to webhooks or the team inbox |
 | `workflows/05-report.json` | Daily 08:00 UTC | Capture and publish the shift report |
 
 Every scheduled workflow also has a **Run now** trigger for on-demand runs.

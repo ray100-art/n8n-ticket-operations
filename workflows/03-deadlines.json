@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": "51b5e736-e52a-44b0-86ac-a08b84db3aea",
-      "name": "Every minute",
+      "name": "Every 15 minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -15,7 +15,7 @@
           "interval": [
             {
               "field": "minutes",
-              "minutesInterval": 1
+              "minutesInterval": 15
             }
           ]
         }
@@ -66,7 +66,7 @@
     }
   ],
   "connections": {
-    "Every minute": {
+    "Every 15 minutes": {
       "main": [
         [
           {

@@ -15,10 +15,10 @@ SELECT * FROM desk.queue_report ORDER BY queue, priority;
 SELECT generated_at, report FROM desk.shift_report ORDER BY id DESC LIMIT 7;
 ```
 
-Alert when `dead` is above zero, or when `pending` notices are older than a few minutes:
+Alert when `dead` is above zero, or when notices stay overdue for longer than one delivery interval:
 
 ```sql
-SELECT count(*) FROM desk.outbox WHERE state IN ('pending','sending') AND next_try < now() - interval '5 minutes';
+SELECT count(*) FROM desk.outbox WHERE state IN ('pending','sending') AND next_try < now() - interval '20 minutes';
 ```
 
 ## Delivery behaviour
@@ -78,4 +78,4 @@ FROM desk.event WHERE ticket_key = 'SUP-1001' ORDER BY recorded_at;
 
 - Set an **error workflow** in each workflow's settings so that failed executions alert the team.
 - Workflows save their execution data for audit. Set n8n's execution pruning (`EXECUTIONS_DATA_MAX_AGE`) to match your retention policy.
-- Keep the 1-minute schedules. Deadlines are measured in minutes, so the SLA monitor and delivery must run often.
+- **Schedule frequency.** The SLA monitor and delivery run every 15 minutes, which keeps usage within small n8n Cloud execution allowances (about 190 executions a day). So an alert can reach the team up to 15 minutes after the event. On a self-hosted or higher-tier plan, set both to every 1–5 minutes for faster alerts. Urgent tickets have only a 15-minute acknowledgement target.
