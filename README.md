@@ -1,6 +1,6 @@
 # Ticket Operations for n8n
 
-[![Checks](https://github.com/ray100-art/n8n-ticket-operations/actions/workflows/test.yml/badge.svg)](https://github.com/ray100-art/n8n-ticket-operations/actions/workflows/test.yml)
+[![Checks](https://github.com/briandungu/n8n-ticket-operations/actions/workflows/test.yml/badge.svg)](https://github.com/briandungu/n8n-ticket-operations/actions/workflows/test.yml)
 
 Support ticket automation built with **n8n** and **PostgreSQL**. It takes a ticket from first report to resolution and handles priority routing, SLA deadlines, team notifications and a daily operations report. It keeps working correctly when senders retry, workers crash or a notification channel goes down.
 
